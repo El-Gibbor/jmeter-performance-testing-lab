@@ -154,15 +154,43 @@ This means my **stress** run is the one that tests the 500 requests/second goal.
 
 ## 7. Test environment
 
-| | Local runs | CI runs |
+### Load generators
+
+| | My machine | CI runs |
 |---|---|---|
 | Load generator | Ubuntu 22.04 on WSL2, 8 vCPUs, 8 GB RAM | GitHub-hosted `ubuntu-latest` runner |
 | Java | OpenJDK 21 | Temurin 17 |
 | JMeter | 5.6.3, heap `-Xms1g -Xmx2g` | 5.6.3, heap `-Xms1g -Xmx2g` |
 | Network | home broadband | GitHub's data-center network |
 
-All load comes from **one machine**. At the higher loads, my own network connection may
-become the limit before the CDN does. I check for this when I analyse the results.
+All load comes from **one machine** at a time.
+
+### Targets: the live site and a local copy
+
+My first load run showed that the live site's CDN **rate-limits each client IP**. After
+about 90 seconds at ~165 requests per second (150 users), it answered every request with
+`429 Too Many Requests`, and kept blocking my IP for a while after the test stopped. The
+peak (300 users), stress (500 users) and endurance (30 minutes at 150 users) runs all
+need more than that, so from one machine they could only measure the block.
+
+I did not try to get around the limit (for example by spreading the load over several
+IP addresses): it is a protection the site owner chose to put in place. Instead, I test
+two targets:
+
+| Target | What it is | What I use it for |
+|---|---|---|
+| **live** | https://www.saucedemo.com (GitHub Pages + Fastly CDN) | baseline, and showing where the rate limit starts |
+| **local** | an nginx container on my machine ([`local-aut/`](../local-aut), [`compose.yml`](../compose.yml)) at `http://localhost:8090` | all five load levels at full scale |
+
+The local copy downloads **the build that is live on www.saucedemo.com** when its image is
+built (the same HTML, JavaScript bundle, CSS and images), and serves it the way GitHub
+Pages does: gzip compression, 10-minute cache headers, and `404.html` for unknown paths.
+The JMeter test plan runs against it unchanged; only the address changes
+(`-q jmeter/local.properties`).
+
+On the local target, JMeter and nginx share the same machine. I record both programs'
+CPU and memory every few seconds during these runs (see section 9), so I can tell whether
+the server or the load generator ran out of capacity first.
 
 ## 8. Test execution
 
@@ -173,7 +201,10 @@ become the limit before the CDN does. I check for this when I analyse the result
 | Stress (500) | the breaking point | reported, not pass/fail; I record where goals stop being met |
 | Endurance | slow degradation, such as response times creeping up over time | all goals met, with no upward trend in response time over the run |
 
-**Entry criteria:** the site is reachable, and a 2-user smoke run passes with 0 errors.
+I run every load level against the local copy, and the baseline and load levels against
+the live site, so the two can be compared where both are possible.
+
+**Entry criteria:** the target is reachable, and a 1–2-user smoke run passes with 0 errors.
 
 **Exit criteria:** every run is complete, with an HTML dashboard and a goals summary.
 
@@ -181,15 +212,21 @@ become the limit before the CDN does. I check for this when I analyse the result
 
 - **No server-side logic to stress.** My results describe CDN delivery of static files.
   They say nothing about databases or application servers, because Swag Labs has none.
-- **CDN caching.** Fastly serves repeated requests from its edge cache, so my test
-  mostly measures the cache and the network between my load generator and the nearest
-  edge location.
-- **Single load generator.** One machine and one network connection; see section 7.
+- **CDN caching.** Fastly serves repeated requests from its edge cache, so on the live
+  site my test mostly measures the cache and the network between my load generator and
+  the nearest edge location.
+- **CDN rate limit.** The live site blocks a single IP above ~165 requests per second
+  (section 7), so high-load results come from the local copy.
+- **The local copy is not the real infrastructure.** It shows how the application's files
+  are served under load by one nginx server, not how Fastly's global network would cope.
+- **Single load generator.** One machine and one network connection. For the local
+  target, JMeter and nginx also compete for the same CPU.
 - **Shared public site.** Other people use saucedemo.com at the same time, which can add
   noise to my results.
-- **No server monitoring.** I cannot see the hosting servers, so the optional
-  Grafana/Prometheus monitoring does not apply. I use client-side data (connect time,
-  latency, bytes received) instead.
+- **Server monitoring only for the local copy.** I cannot see GitHub's or Fastly's
+  servers, so for the live site I rely on client-side data (connect time, latency, bytes
+  received). For the local copy I sample nginx's CPU and memory (`docker stats`) and
+  JMeter's CPU and memory every few seconds, instead of a full Grafana/Prometheus setup.
 
 ## 10. Deliverables
 
@@ -197,6 +234,8 @@ become the limit before the CDN does. I check for this when I analyse the result
 |---|---|
 | Performance test plan | this document |
 | JMeter test plan | [`jmeter/swag-labs.jmx`](../jmeter/swag-labs.jmx) |
-| HTML dashboards (baseline, load, peak, stress, endurance) | [`reports/`](../reports) and GitHub Pages |
+| HTML dashboards, local copy (baseline, load, peak, stress, endurance) | [`reports/local/`](../reports/local) |
+| HTML dashboards, live site (baseline, load) | [`reports/live/`](../reports/live) |
 | Final performance report | [`docs/PERFORMANCE_REPORT.md`](PERFORMANCE_REPORT.md) |
 | CI pipeline | [`.github/workflows/performance.yml`](../.github/workflows/performance.yml) |
+| Local copy of Swag Labs | [`local-aut/`](../local-aut), [`compose.yml`](../compose.yml) |
