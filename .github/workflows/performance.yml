@@ -5,9 +5,16 @@ on:
     branches: [main]
     paths:
       - "jmeter/**"
+      - "local-aut/**"
+      - "compose.yml"
       - ".github/workflows/performance.yml"
   workflow_dispatch:
     inputs:
+      target:
+        description: "Site to test: live = www.saucedemo.com, local = the Docker copy started on the runner"
+        type: choice
+        options: [live, local]
+        default: live
       profile:
         description: Load profile to run
         type: choice
@@ -28,11 +35,14 @@ concurrency:
 
 env:
   JMETER_VERSION: "5.6.3"
+  TARGET: ${{ inputs.target || 'live' }}
   PROFILE: ${{ inputs.profile || 'baseline' }}
+  # results/<RUN> and reports/<RUN>, e.g. reports/live/baseline
+  RUN: ${{ inputs.target || 'live' }}/${{ inputs.profile || 'baseline' }}
 
 jobs:
   performance:
-    name: JMeter ${{ inputs.profile || 'baseline' }}
+    name: JMeter ${{ inputs.profile || 'baseline' }} (${{ inputs.target || 'live' }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -62,6 +72,10 @@ jobs:
           echo "$(curl -fsSL "$base/$file.sha512" | awk '{print $1}')  $file" | sha512sum -c -
           tar -xzf "$file" -C "$HOME"
 
+      - name: Start the local copy of Swag Labs
+        if: env.TARGET == 'local'
+        run: docker compose up -d --build --wait
+
       - name: Run ${{ env.PROFILE }} test
         env:
           DURATION: ${{ inputs.duration }}
@@ -72,24 +86,27 @@ jobs:
             [[ "$DURATION" =~ ^[0-9]+$ ]] || { echo "::error::duration must be a whole number of seconds"; exit 1; }
             extra+=("-J${PROFILE}.duration=${DURATION}")
           fi
-          mkdir -p "results/$PROFILE" reports
+          [[ "$TARGET" == "local" ]] && extra+=(-q jmeter/local.properties)
+          # The committed dashboard for this run is replaced: JMeter only writes into a new folder
+          rm -rf "results/$RUN" "reports/$RUN"
+          mkdir -p "results/$RUN" "reports/$TARGET"
           "$HOME/apache-jmeter-${JMETER_VERSION}/bin/jmeter" -n \
             -t jmeter/swag-labs.jmx \
             -q jmeter/report.properties \
             -q "jmeter/profiles/$PROFILE.properties" \
-            -l "results/$PROFILE/results.jtl" \
-            -j "results/$PROFILE/jmeter.log" \
-            -e -o "reports/$PROFILE" \
+            -l "results/$RUN/results.jtl" \
+            -j "results/$RUN/jmeter.log" \
+            -e -o "reports/$RUN" \
             "${extra[@]}"
 
       # The dashboard writes its Statistics table to statistics.json:
       # transactions are labelled "01 Login" ... "05 Checkout"; "Total" covers every HTTP request.
       - name: Write job summary
-        if: ${{ !cancelled() && hashFiles(format('reports/{0}/statistics.json', env.PROFILE)) != '' }}
+        if: ${{ !cancelled() && hashFiles(format('reports/{0}/statistics.json', env.RUN)) != '' }}
         run: |
-          stats="reports/$PROFILE/statistics.json"
+          stats="reports/$RUN/statistics.json"
           {
-            echo "## Results: $PROFILE"
+            echo "## Results: $PROFILE ($TARGET)"
             echo ""
             echo "| Label | Samples | Avg (ms) | p90 (ms) | p95 (ms) | p99 (ms) | Error % | Throughput (/s) |"
             echo "|---|---:|---:|---:|---:|---:|---:|---:|"
@@ -98,14 +115,14 @@ jobs:
               | "| \(.key) | \($s.sampleCount) | \($s.meanResTime | floor) | \($s.pct1ResTime | floor) | \($s.pct2ResTime | floor) | \($s.pct3ResTime | floor) | \($s.errorPct * 100 | round / 100) | \($s.throughput * 10 | round / 10) |"' "$stats"
             echo ""
             echo "Goals: each transaction p95 under 2000 ms, error rate at most 1%, throughput 500 requests/s."
-            echo "Full HTML dashboard: the **jmeter-$PROFILE-${{ github.run_number }}** artifact, or GitHub Pages under \`/$PROFILE/\`."
+            echo "Full HTML dashboard: the **jmeter-$TARGET-$PROFILE-${{ github.run_number }}** artifact, or GitHub Pages under \`/$RUN/\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
       # The stress test is meant to push past the limits, so it reports instead of failing
       - name: Check performance goals
-        if: ${{ !cancelled() && env.PROFILE != 'stress' && hashFiles(format('reports/{0}/statistics.json', env.PROFILE)) != '' }}
+        if: ${{ !cancelled() && env.PROFILE != 'stress' && hashFiles(format('reports/{0}/statistics.json', env.RUN)) != '' }}
         run: |
-          stats="reports/$PROFILE/statistics.json"
+          stats="reports/$RUN/statistics.json"
           failed=0
           if ! jq -e '.Total.errorPct <= 1' "$stats" > /dev/null; then
             echo "::error::Error rate is $(jq '.Total.errorPct' "$stats")%, goal is at most 1%"
@@ -124,18 +141,18 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: jmeter-${{ env.PROFILE }}-${{ github.run_number }}
+          name: jmeter-${{ env.TARGET }}-${{ env.PROFILE }}-${{ github.run_number }}
           path: |
-            reports/${{ env.PROFILE }}
-            results/${{ env.PROFILE }}
+            reports/${{ env.RUN }}
+            results/${{ env.RUN }}
           if-no-files-found: warn
 
       - name: Publish dashboard to GitHub Pages
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && hashFiles(format('reports/{0}/index.html', env.PROFILE)) != '' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && hashFiles(format('reports/{0}/index.html', env.RUN)) != '' }}
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./reports/${{ env.PROFILE }}
-          destination_dir: ${{ env.PROFILE }}
+          publish_dir: ./reports/${{ env.RUN }}
+          destination_dir: ${{ env.RUN }}
           keep_files: true # keep the other profiles' dashboards
-          commit_message: "publish ${{ env.PROFILE }} dashboard from run ${{ github.run_number }}"
+          commit_message: "publish ${{ env.RUN }} dashboard from run ${{ github.run_number }}"
