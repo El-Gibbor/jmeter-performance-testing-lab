@@ -6,7 +6,7 @@
 | Test dates | 22 December 2026 |
 | Tool | Apache JMeter 5.6.3 |
 | Test plan | [`docs/TEST_PLAN.md`](TEST_PLAN.md), [`jmeter/swag-labs.jmx`](../jmeter/swag-labs.jmx) |
-| Dashboards | [`reports/`](../reports) (open `index.html` in each folder) |
+| Dashboards | [online (GitHub Pages)](#7-dashboards) and in [`reports/`](../reports) |
 
 ---
 
@@ -212,17 +212,17 @@ application's breaking point at 500 users.
 
 ## 7. Dashboards
 
-| Run | Folder |
-|---|---|
-| Live, baseline (my laptop) | [`reports/live/baseline`](../reports/live/baseline) |
-| Live, baseline (GitHub Actions) | [`reports/live/baseline-ci`](../reports/live/baseline-ci) |
-| Live, load (shows the rate limit) | [`reports/live/load`](../reports/live/load) |
-| Local, baseline | [`reports/local/baseline`](../reports/local/baseline) |
-| Local, load | [`reports/local/load`](../reports/local/load) |
-| Local, peak load | [`reports/local/peak`](../reports/local/peak) |
-| Local, stress (my laptop, load generator saturated) | [`reports/local/stress`](../reports/local/stress) |
-| Local, stress (GitHub Actions) | [`reports/local/stress-ci`](../reports/local/stress-ci) |
-| Local, endurance | [`reports/local/endurance`](../reports/local/endurance) |
+| Run | Online | In the repository |
+|---|---|---|
+| Live, baseline (my laptop) | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/live/baseline/) | [`reports/live/baseline`](../reports/live/baseline) |
+| Live, baseline (GitHub Actions) | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/live/baseline-ci/) | [`reports/live/baseline-ci`](../reports/live/baseline-ci) |
+| Live, load (shows the rate limit) | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/live/load/) | [`reports/live/load`](../reports/live/load) |
+| Local, baseline | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/local/baseline/) | [`reports/local/baseline`](../reports/local/baseline) |
+| Local, load | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/local/load/) | [`reports/local/load`](../reports/local/load) |
+| Local, peak load | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/local/peak/) | [`reports/local/peak`](../reports/local/peak) |
+| Local, stress (my laptop, load generator saturated) | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/local/stress/) | [`reports/local/stress`](../reports/local/stress) |
+| Local, stress (GitHub Actions) | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/local/stress-ci/) | [`reports/local/stress-ci`](../reports/local/stress-ci) |
+| Local, endurance | [open](https://el-gibbor.github.io/jmeter-performance-testing-lab/local/endurance/) | [`reports/local/endurance`](../reports/local/endurance) |
 
 Each dashboard's *Charts* section shows response-time percentiles over time, hits and
 throughput over time, errors over time, and response time against active users.
