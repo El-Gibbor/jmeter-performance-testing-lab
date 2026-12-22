@@ -1,0 +1,110 @@
+name: Performance Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "jmeter/**"
+      - "scripts/**"
+      - ".github/workflows/performance.yml"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Load profile to run
+        type: choice
+        options: [baseline, load, peak, stress, endurance]
+        default: baseline
+      duration:
+        description: Run length in seconds (leave blank for the profile's default)
+        required: false
+        default: ""
+
+permissions:
+  contents: write # publish dashboards to the gh-pages branch
+
+# Never run two load tests at once: they would compete for the runner and skew results
+concurrency:
+  group: performance-tests
+  cancel-in-progress: false
+
+env:
+  JMETER_VERSION: "5.6.3"
+  PROFILE: ${{ inputs.profile || 'baseline' }}
+
+jobs:
+  performance:
+    name: JMeter ${{ inputs.profile || 'baseline' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache JMeter
+        id: cache-jmeter
+        uses: actions/cache@v4
+        with:
+          path: ~/apache-jmeter-${{ env.JMETER_VERSION }}
+          key: jmeter-${{ env.JMETER_VERSION }}
+
+      - name: Install JMeter
+        if: steps.cache-jmeter.outputs.cache-hit != 'true'
+        run: |
+          base="https://archive.apache.org/dist/jmeter/binaries"
+          file="apache-jmeter-${JMETER_VERSION}.tgz"
+          curl -fsSLO "$base/$file"
+          echo "$(curl -fsSL "$base/$file.sha512" | awk '{print $1}')  $file" | sha512sum -c -
+          tar -xzf "$file" -C "$HOME"
+
+      - name: Run ${{ env.PROFILE }} test
+        env:
+          DURATION: ${{ inputs.duration }}
+          # The stress test is meant to find the breaking point, so missed goals do not fail it
+          REPORT_ONLY: ${{ env.PROFILE == 'stress' && '1' || '0' }}
+        run: |
+          extra=()
+          if [[ -n "$DURATION" ]]; then
+            [[ "$DURATION" =~ ^[0-9]+$ ]] || { echo "::error::duration must be a whole number of seconds"; exit 1; }
+            extra+=("-J${PROFILE}.duration=${DURATION}")
+          fi
+          JMETER="$HOME/apache-jmeter-${JMETER_VERSION}/bin/jmeter" scripts/run-test.sh "$PROFILE" "${extra[@]}"
+
+      - name: Write job summary
+        if: ${{ !cancelled() && hashFiles(format('results/{0}/sla-summary.md', env.PROFILE)) != '' }}
+        run: |
+          cat "results/$PROFILE/sla-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Full HTML dashboard: download the **jmeter-$PROFILE** artifact, or open the GitHub Pages site." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload dashboard and raw results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-${{ env.PROFILE }}-${{ github.run_number }}
+          path: |
+            reports/${{ env.PROFILE }}
+            results/${{ env.PROFILE }}
+          if-no-files-found: warn
+
+      - name: Prepare GitHub Pages site
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && hashFiles(format('reports/{0}/index.html', env.PROFILE)) != '' }}
+        run: |
+          mkdir -p site
+          cp pages/index.html site/
+          cp -r "reports/$PROFILE" "site/$PROFILE"
+
+      - name: Publish dashboard to GitHub Pages
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && hashFiles('site/index.html') != '' }}
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          keep_files: true # keep the other profiles' dashboards
+          commit_message: "publish ${{ env.PROFILE }} dashboard from run ${{ github.run_number }}"
