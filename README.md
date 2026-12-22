@@ -59,7 +59,7 @@ Swag Labs is a single-page app served as static files from GitHub Pages through 
 Fastly CDN. Login, cart and checkout all happen **inside the browser**. They send no
 requests to a server, and there is no database. So the test measures what a browser
 really downloads at each step (pages, JavaScript, CSS, images), and the load lands on the CDN.
-The [test plan](docs/TEST_PLAN.md#2-how-swag-labs-works-and-why-it-matters-for-this-test)
+The [test plan](docs/TEST_PLAN.md#2-how-swag-labs-works-and-why-it-matters-for-my-test)
 explains this in detail.
 
 ---
