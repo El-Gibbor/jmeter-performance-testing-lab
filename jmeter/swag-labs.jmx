@@ -25,6 +25,12 @@
             <stringProp name="Argument.desc">Override with -Jhost</stringProp>
             <stringProp name="Argument.metadata">=</stringProp>
           </elementProp>
+          <elementProp name="port" elementType="Argument">
+            <stringProp name="Argument.name">port</stringProp>
+            <stringProp name="Argument.value">${__P(port,)}</stringProp>
+            <stringProp name="Argument.desc">Override with -Jport; blank means the protocol's default port</stringProp>
+            <stringProp name="Argument.metadata">=</stringProp>
+          </elementProp>
           <elementProp name="think_min" elementType="Argument">
             <stringProp name="Argument.name">think_min</stringProp>
             <stringProp name="Argument.value">${__P(think.min.ms,1000)}</stringProp>
@@ -46,6 +52,7 @@
         </elementProp>
         <stringProp name="HTTPSampler.protocol">${protocol}</stringProp>
         <stringProp name="HTTPSampler.domain">${host}</stringProp>
+        <stringProp name="HTTPSampler.port">${port}</stringProp>
         <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
         <stringProp name="HTTPSampler.implementation">HttpClient4</stringProp>
         <stringProp name="HTTPSampler.connect_timeout">10000</stringProp>
