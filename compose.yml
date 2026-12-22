@@ -1,0 +1,9 @@
+# Local copy of Swag Labs on http://localhost:8090
+#   docker compose up -d --build    start it
+#   docker compose down             stop it
+services:
+  swag-labs:
+    build: local-aut
+    image: swag-labs-local
+    ports:
+      - "8090:80"
