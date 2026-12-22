@@ -74,7 +74,9 @@ How I mapped the brief to the site:
 I also configured the HTML dashboard to score each request with **APDEX**: satisfied
 under 500 ms, tolerated under 2 s (the response-time goal).
 
-I wrote `scripts/check_sla.py` to read each run's results and mark every goal PASS or FAIL.
+I read these goals from the dashboard's Statistics table. In CI, the workflow reads
+the same numbers from the dashboard's `statistics.json` and fails the run if a goal is
+missed (except in the stress run, which is meant to break them).
 
 ## 5. Workload model
 
